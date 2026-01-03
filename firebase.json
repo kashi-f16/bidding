@@ -1,0 +1,28 @@
+{
+  "functions": {
+    "source": "functions"
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "eks-bidding",
+          "appId": "1:732574359090:android:48189a6b35ad2028d5a62b",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "eks-bidding",
+          "configurations": {
+            "android": "1:732574359090:android:48189a6b35ad2028d5a62b",
+            "ios": "1:732574359090:ios:168dd1cf235d0ea3d5a62b",
+            "macos": "1:732574359090:ios:168dd1cf235d0ea3d5a62b",
+            "web": "1:732574359090:web:816ab510b139725fd5a62b",
+            "windows": "1:732574359090:web:525d92d1daafcdecd5a62b"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,316 @@
+import 'dart:typed_data';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
+import '../../models/app_user.dart';
+import '../../viewmodels/user_viewmodel.dart';
+import '../theme/app_theme.dart';
+import '../widgets/app_button.dart';
+
+class EditProfileScreen extends ConsumerStatefulWidget {
+  final AppUser user;
+
+  const EditProfileScreen({super.key, required this.user});
+
+  @override
+  ConsumerState<EditProfileScreen> createState() => _EditProfileScreenState();
+}
+
+class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
+  final _formKey = GlobalKey<FormState>();
+  late TextEditingController _nameController;
+  late TextEditingController _phoneController;
+  Uint8List? _newImageBytes;
+  bool _isLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.user.name);
+    _phoneController = TextEditingController(text: widget.user.phone ?? '');
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _phoneController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickImage() async {
+    try {
+      final picker = ImagePicker();
+      final navigator = Navigator.of(context);
+      final XFile? image = await showDialog<XFile?>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Choose Image Source'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.camera_alt),
+                title: const Text('Camera'),
+                onTap: () async {
+                  final img = await picker.pickImage(
+                    source: ImageSource.camera,
+                  );
+                  navigator.pop(img);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_library),
+                title: const Text('Gallery'),
+                onTap: () async {
+                  final img = await picker.pickImage(
+                    source: ImageSource.gallery,
+                  );
+                  navigator.pop(img);
+                },
+              ),
+            ],
+          ),
+        ),
+      );
+
+      if (image != null && mounted) {
+        final bytes = await image.readAsBytes();
+        if (mounted) {
+          setState(() {
+            _newImageBytes = bytes;
+          });
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error picking image: $e'),
+            backgroundColor: AppTheme.error,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _saveProfile() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() => _isLoading = true);
+
+    try {
+      final viewModel = ref.read(userViewModelProvider);
+      if (viewModel == null) throw 'Not signed in';
+
+      // Upload profile picture if changed
+      if (_newImageBytes != null) {
+        await viewModel.uploadProfilePicture(_newImageBytes!);
+      }
+
+      // Update profile data
+      await viewModel.updateProfile(
+        name: _nameController.text.trim(),
+        phone: _phoneController.text.trim().isEmpty
+            ? null
+            : _phoneController.text.trim(),
+      );
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Profile updated successfully!'),
+            backgroundColor: Colors.green,
+          ),
+        );
+        Navigator.pop(context);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error updating profile: $e'),
+            backgroundColor: AppTheme.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppTheme.background,
+      appBar: AppBar(
+        backgroundColor: AppTheme.surface,
+        elevation: 0,
+        title: Text('Edit Profile', style: AppTheme.titleLarge),
+        centerTitle: true,
+      ),
+      body: SingleChildScrollView(
+        padding: EdgeInsets.all(AppTheme.space24),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Profile Picture Section
+              Center(
+                child: Stack(
+                  children: [
+                    Container(
+                      width: 120,
+                      height: 120,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppTheme.primary, width: 3),
+                        image: _newImageBytes != null
+                            ? DecorationImage(
+                                image: MemoryImage(_newImageBytes!),
+                                fit: BoxFit.cover,
+                              )
+                            : widget.user.photoUrl != null
+                            ? DecorationImage(
+                                image: NetworkImage(widget.user.photoUrl!),
+                                fit: BoxFit.cover,
+                              )
+                            : null,
+                        color:
+                            _newImageBytes == null &&
+                                widget.user.photoUrl == null
+                            ? AppTheme.primary.withValues(alpha: 0.1)
+                            : null,
+                      ),
+                      child:
+                          _newImageBytes == null && widget.user.photoUrl == null
+                          ? Icon(
+                              Icons.person,
+                              size: 60,
+                              color: AppTheme.primary,
+                            )
+                          : null,
+                    ),
+                    Positioned(
+                      bottom: 0,
+                      right: 0,
+                      child: GestureDetector(
+                        onTap: _isLoading ? null : _pickImage,
+                        child: Container(
+                          padding: EdgeInsets.all(AppTheme.space8),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primary,
+                            shape: BoxShape.circle,
+                            boxShadow: AppTheme.shadowMedium,
+                          ),
+                          child: Icon(
+                            Icons.camera_alt,
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(height: AppTheme.space32),
+
+              // Name Field
+              Text('Name', style: AppTheme.labelMedium),
+              SizedBox(height: AppTheme.space8),
+              TextFormField(
+                controller: _nameController,
+                enabled: !_isLoading,
+                decoration: InputDecoration(
+                  hintText: 'Enter your name',
+                  prefixIcon: const Icon(Icons.person_outline),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+                  ),
+                ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Name is required';
+                  }
+                  if (value.trim().length < 2) {
+                    return 'Name must be at least 2 characters';
+                  }
+                  return null;
+                },
+              ),
+              SizedBox(height: AppTheme.space20),
+
+              // Email Field (Read-only)
+              Text('Email', style: AppTheme.labelMedium),
+              SizedBox(height: AppTheme.space8),
+              TextFormField(
+                initialValue: widget.user.email,
+                enabled: false,
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.email_outlined),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+                  ),
+                  filled: true,
+                  fillColor: AppTheme.surfaceVariant,
+                ),
+              ),
+              SizedBox(height: AppTheme.space20),
+
+              // Phone Field
+              Text('Phone Number (Optional)', style: AppTheme.labelMedium),
+              SizedBox(height: AppTheme.space8),
+              TextFormField(
+                controller: _phoneController,
+                enabled: !_isLoading,
+                keyboardType: TextInputType.phone,
+                decoration: InputDecoration(
+                  hintText: 'Enter your phone number',
+                  prefixIcon: const Icon(Icons.phone_outlined),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+                  ),
+                ),
+                validator: (value) {
+                  if (value != null && value.trim().isNotEmpty) {
+                    if (value.trim().length < 10) {
+                      return 'Phone number must be at least 10 digits';
+                    }
+                  }
+                  return null;
+                },
+              ),
+              SizedBox(height: AppTheme.space32),
+
+              // Save Button
+              AppButton(
+                label: _isLoading ? 'Saving...' : 'Save Changes',
+                onPressed: _isLoading ? null : _saveProfile,
+              ),
+              SizedBox(height: AppTheme.space16),
+
+              // Cancel Button
+              OutlinedButton(
+                onPressed: _isLoading ? null : () => Navigator.pop(context),
+                style: OutlinedButton.styleFrom(
+                  padding: EdgeInsets.symmetric(vertical: AppTheme.space16),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppTheme.radiusFull),
+                  ),
+                  side: BorderSide(color: AppTheme.primary),
+                ),
+                child: Text(
+                  'Cancel',
+                  style: AppTheme.titleSmall.copyWith(color: AppTheme.primary),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

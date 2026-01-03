@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "239995916952",
+    "project_id": "eks-bidding-bdd98",
+    "storage_bucket": "eks-bidding-bdd98.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:239995916952:android:e4592a00af52718e6b76ed",
+        "android_client_info": {
+          "package_name": "com.example.bidding"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCtrsbxQgXs3fhq7W5WNWTwVqGMLovVQ1g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

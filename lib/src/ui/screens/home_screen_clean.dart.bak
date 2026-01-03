@@ -1,0 +1,458 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../viewmodels/auction_viewmodel.dart';
+import '../../models/auction_model.dart';
+import '../theme/app_theme.dart';
+import 'auction_detail_screen.dart';
+
+class HomeScreenModern extends ConsumerStatefulWidget {
+  const HomeScreenModern({super.key});
+
+  @override
+  ConsumerState<HomeScreenModern> createState() => _HomeScreenModernState();
+}
+
+class _HomeScreenModernState extends ConsumerState<HomeScreenModern> {
+  String _searchQuery = '';
+  String? _selectedCategory;
+  final TextEditingController _searchController = TextEditingController();
+
+  final List<String> _categories = [
+    'All',
+    'Electronics',
+    'Art',
+    'Collectibles',
+    'Fashion',
+    'Jewelry',
+    'Sports',
+    'Other',
+  ];
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final auctionsAsync = ref.watch(auctionsStreamProvider);
+
+    return Scaffold(
+      backgroundColor: AppTheme.background,
+      body: SafeArea(
+        child: auctionsAsync.when(
+          data: (auctions) {
+            // Filter live auctions
+            var liveAuctions = auctions.where((a) {
+              return a.endTime.isAfter(DateTime.now());
+            }).toList();
+
+            // Apply search filter
+            if (_searchQuery.isNotEmpty) {
+              liveAuctions = liveAuctions.where((a) {
+                return a.title.toLowerCase().contains(
+                      _searchQuery.toLowerCase(),
+                    ) ||
+                    a.description.toLowerCase().contains(
+                      _searchQuery.toLowerCase(),
+                    ) ||
+                    a.category.toLowerCase().contains(
+                      _searchQuery.toLowerCase(),
+                    );
+              }).toList();
+            }
+
+            // Apply category filter
+            if (_selectedCategory != null && _selectedCategory != 'All') {
+              liveAuctions = liveAuctions.where((a) {
+                return a.category.toLowerCase() ==
+                    _selectedCategory!.toLowerCase();
+              }).toList();
+            }
+
+            return CustomScrollView(
+              slivers: [
+                // App Bar
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.all(AppTheme.space16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Discover Auctions',
+                          style: AppTheme.displayMedium,
+                        ),
+                        SizedBox(height: AppTheme.space8),
+                        Text(
+                          'Find unique items and place your bids',
+                          style: AppTheme.bodyMedium.copyWith(
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
+                        SizedBox(height: AppTheme.space20),
+
+                        // Search Bar
+                        TextField(
+                          controller: _searchController,
+                          decoration: InputDecoration(
+                            hintText: 'Search auctions, items...',
+                            prefixIcon: Icon(
+                              Icons.search,
+                              color: AppTheme.textMuted,
+                            ),
+                            suffixIcon: _searchQuery.isNotEmpty
+                                ? IconButton(
+                                    icon: Icon(
+                                      Icons.clear,
+                                      color: AppTheme.textMuted,
+                                    ),
+                                    onPressed: () {
+                                      setState(() {
+                                        _searchController.clear();
+                                        _searchQuery = '';
+                                      });
+                                    },
+                                  )
+                                : null,
+                            filled: true,
+                            fillColor: AppTheme.surface,
+                          ),
+                          onChanged: (value) {
+                            setState(() {
+                              _searchQuery = value;
+                            });
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                // Categories
+                SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: 50,
+                    child: ListView.builder(
+                      scrollDirection: Axis.horizontal,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: AppTheme.space16,
+                      ),
+                      itemCount: _categories.length,
+                      itemBuilder: (context, index) {
+                        final category = _categories[index];
+                        final isSelected =
+                            _selectedCategory == category ||
+                            (_selectedCategory == null && category == 'All');
+
+                        return Padding(
+                          padding: EdgeInsets.only(right: AppTheme.space8),
+                          child: ChoiceChip(
+                            label: Text(category),
+                            selected: isSelected,
+                            onSelected: (selected) {
+                              setState(() {
+                                _selectedCategory = category == 'All'
+                                    ? null
+                                    : category;
+                              });
+                            },
+                            backgroundColor: AppTheme.surface,
+                            selectedColor: AppTheme.primary,
+                            labelStyle: TextStyle(
+                              color: isSelected
+                                  ? Colors.white
+                                  : AppTheme.textPrimary,
+                              fontWeight: isSelected
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                              fontSize: 13,
+                            ),
+                            padding: EdgeInsets.symmetric(
+                              horizontal: AppTheme.space12,
+                              vertical: AppTheme.space8,
+                            ),
+                            side: BorderSide(
+                              color: isSelected
+                                  ? AppTheme.primary
+                                  : AppTheme.border,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+
+                SliverToBoxAdapter(child: SizedBox(height: AppTheme.space24)),
+
+                // Auctions Grid
+                if (liveAuctions.isEmpty)
+                  SliverFillRemaining(
+                    child: Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.search_off_rounded,
+                            size: 64,
+                            color: AppTheme.textMuted,
+                          ),
+                          SizedBox(height: AppTheme.space16),
+                          Text(
+                            'No auctions found',
+                            style: AppTheme.titleLarge.copyWith(
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                          SizedBox(height: AppTheme.space8),
+                          Text(
+                            'Try adjusting your search or filters',
+                            style: AppTheme.bodyMedium.copyWith(
+                              color: AppTheme.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    padding: EdgeInsets.symmetric(horizontal: AppTheme.space16),
+                    sliver: SliverGrid(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: _getCrossAxisCount(context),
+                        childAspectRatio: 0.75,
+                        crossAxisSpacing: AppTheme.space16,
+                        mainAxisSpacing: AppTheme.space16,
+                      ),
+                      delegate: SliverChildBuilderDelegate((context, index) {
+                        final auction = liveAuctions[index];
+                        return _AuctionCard(auction: auction);
+                      }, childCount: liveAuctions.length),
+                    ),
+                  ),
+
+                SliverToBoxAdapter(child: SizedBox(height: AppTheme.space32)),
+              ],
+            );
+          },
+          loading: () =>
+              Center(child: CircularProgressIndicator(color: AppTheme.primary)),
+          error: (error, stack) => Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.error_outline, size: 64, color: AppTheme.error),
+                SizedBox(height: AppTheme.space16),
+                Text('Error loading auctions', style: AppTheme.titleLarge),
+                SizedBox(height: AppTheme.space8),
+                Text(
+                  error.toString(),
+                  style: AppTheme.bodySmall,
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  int _getCrossAxisCount(BuildContext context) {
+    final width = MediaQuery.of(context).size.width;
+    if (width > 1200) return 4;
+    if (width > 800) return 3;
+    if (width > 600) return 2;
+    return 2;
+  }
+}
+
+class _AuctionCard extends StatelessWidget {
+  final AuctionModel auction;
+
+  const _AuctionCard({required this.auction});
+
+  @override
+  Widget build(BuildContext context) {
+    final timeLeft = auction.endTime.difference(DateTime.now());
+    final isEndingSoon = timeLeft.inHours < 24;
+
+    return GestureDetector(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => AuctionDetailScreen(auctionId: auction.id),
+          ),
+        );
+      },
+      child: Container(
+        decoration: BoxDecoration(
+          color: AppTheme.surface,
+          borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+          border: Border.all(color: AppTheme.border),
+          boxShadow: AppTheme.shadowSmall,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Image
+            Stack(
+              children: [
+                Container(
+                  height: 160,
+                  decoration: BoxDecoration(
+                    color: AppTheme.surfaceVariant,
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(AppTheme.radiusLarge),
+                    ),
+                  ),
+                  child: auction.imageUrls.isNotEmpty
+                      ? ClipRRect(
+                          borderRadius: BorderRadius.vertical(
+                            top: Radius.circular(AppTheme.radiusLarge),
+                          ),
+                          child: Image.network(
+                            auction.imageUrls.first,
+                            width: double.infinity,
+                            height: 160,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => Icon(
+                              Icons.image_not_supported,
+                              size: 48,
+                              color: AppTheme.textMuted,
+                            ),
+                          ),
+                        )
+                      : Center(
+                          child: Icon(
+                            Icons.image,
+                            size: 48,
+                            color: AppTheme.textMuted,
+                          ),
+                        ),
+                ),
+
+                // Time badge
+                if (isEndingSoon)
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: AppTheme.space8,
+                        vertical: AppTheme.space4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppTheme.error,
+                        borderRadius: BorderRadius.circular(
+                          AppTheme.radiusSmall,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.timer, size: 12, color: Colors.white),
+                          SizedBox(width: 4),
+                          Text(
+                            '${timeLeft.inHours}h left',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+
+            // Content
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.all(AppTheme.space12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Category
+                    Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: AppTheme.space8,
+                        vertical: AppTheme.space4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppTheme.surfaceVariant,
+                        borderRadius: BorderRadius.circular(
+                          AppTheme.radiusSmall,
+                        ),
+                      ),
+                      child: Text(
+                        auction.category,
+                        style: AppTheme.labelSmall.copyWith(
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                    ),
+
+                    SizedBox(height: AppTheme.space8),
+
+                    // Title
+                    Text(
+                      auction.title,
+                      style: AppTheme.titleMedium,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+
+                    Spacer(),
+
+                    // Price row
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Current Bid', style: AppTheme.labelSmall),
+                              SizedBox(height: 2),
+                              Text(
+                                '\$${auction.highestBid.toStringAsFixed(0)}',
+                                style: AppTheme.titleLarge.copyWith(
+                                  color: AppTheme.primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: EdgeInsets.all(AppTheme.space8),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primary,
+                            borderRadius: BorderRadius.circular(
+                              AppTheme.radiusSmall,
+                            ),
+                          ),
+                          child: Icon(
+                            Icons.gavel,
+                            size: 18,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

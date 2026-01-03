@@ -1,0 +1,446 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../viewmodels/user_viewmodel.dart';
+import '../../viewmodels/auction_viewmodel.dart';
+import '../theme/app_theme.dart';
+import 'settings_screen.dart';
+
+class ProfileScreen extends ConsumerWidget {
+  const ProfileScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final userDataAsync = ref.watch(userDataStreamProvider);
+    final auctionsAsync = ref.watch(auctionsStreamProvider);
+
+    return Scaffold(
+      backgroundColor: AppTheme.background,
+      body: SafeArea(
+        child: userDataAsync.when(
+          loading: () =>
+              Center(child: CircularProgressIndicator(color: AppTheme.primary)),
+          error: (err, stack) => Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.error_outline, size: 64, color: AppTheme.error),
+                SizedBox(height: AppTheme.space16),
+                Text('Error loading profile', style: AppTheme.titleLarge),
+                SizedBox(height: AppTheme.space8),
+                Text(
+                  err.toString(),
+                  style: AppTheme.bodySmall,
+                  textAlign: TextAlign.center,
+                ),
+                SizedBox(height: AppTheme.space24),
+                FilledButton.icon(
+                  onPressed: () => ref.invalidate(userDataStreamProvider),
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Retry'),
+                ),
+              ],
+            ),
+          ),
+          data: (userData) {
+            if (userData == null) {
+              return Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.person_off, size: 64, color: AppTheme.textMuted),
+                    SizedBox(height: AppTheme.space16),
+                    Text('User data not found', style: AppTheme.titleLarge),
+                  ],
+                ),
+              );
+            }
+
+            return CustomScrollView(
+              slivers: [
+                // Profile Header
+                SliverToBoxAdapter(
+                  child: Container(
+                    padding: EdgeInsets.all(AppTheme.space24),
+                    decoration: BoxDecoration(
+                      color: AppTheme.surface,
+                      border: Border(
+                        bottom: BorderSide(color: AppTheme.divider),
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        // Profile Picture
+                        Container(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: AppTheme.primary,
+                              width: 3,
+                            ),
+                          ),
+                          child: userData.photoUrl != null
+                              ? CircleAvatar(
+                                  radius: 56,
+                                  backgroundImage: NetworkImage(
+                                    userData.photoUrl!,
+                                  ),
+                                  onBackgroundImageError: (_, _) {},
+                                  child: userData.photoUrl!.isEmpty
+                                      ? Icon(
+                                          Icons.person,
+                                          size: 56,
+                                          color: AppTheme.primary,
+                                        )
+                                      : null,
+                                )
+                              : CircleAvatar(
+                                  radius: 56,
+                                  backgroundColor: AppTheme.primary.withValues(
+                                    alpha: 0.1,
+                                  ),
+                                  child: Icon(
+                                    Icons.person,
+                                    size: 56,
+                                    color: AppTheme.primary,
+                                  ),
+                                ),
+                        ),
+                        SizedBox(height: AppTheme.space20),
+
+                        // Name
+                        Text(userData.name, style: AppTheme.headlineMedium),
+                        SizedBox(height: AppTheme.space8),
+
+                        // Email
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.email_outlined,
+                              size: 16,
+                              color: AppTheme.textMuted,
+                            ),
+                            SizedBox(width: AppTheme.space4),
+                            Flexible(
+                              child: Text(
+                                userData.email,
+                                style: AppTheme.bodyMedium.copyWith(
+                                  color: AppTheme.textMuted,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+
+                        // Phone (if available)
+                        if (userData.phone != null &&
+                            userData.phone!.isNotEmpty) ...[
+                          SizedBox(height: AppTheme.space8),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.phone_outlined,
+                                size: 16,
+                                color: AppTheme.textMuted,
+                              ),
+                              SizedBox(width: AppTheme.space4),
+                              Text(
+                                userData.phone!,
+                                style: AppTheme.bodyMedium.copyWith(
+                                  color: AppTheme.textMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+
+                        SizedBox(height: AppTheme.space20),
+
+                        // Settings Button
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) =>
+                                    SettingsScreen(user: userData),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.settings_outlined),
+                          label: const Text('Settings'),
+                          style: OutlinedButton.styleFrom(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: AppTheme.space24,
+                              vertical: AppTheme.space12,
+                            ),
+                            side: BorderSide(color: AppTheme.primary),
+                            foregroundColor: AppTheme.primary,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(
+                                AppTheme.radiusFull,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                // Stats Section
+                SliverToBoxAdapter(
+                  child: Container(
+                    padding: EdgeInsets.all(AppTheme.space16),
+                    child: auctionsAsync.when(
+                      data: (auctions) {
+                        final activeAuctions = auctions
+                            .where(
+                              (a) =>
+                                  a.createdBy == userData.id &&
+                                  a.endTime.isAfter(DateTime.now()),
+                            )
+                            .length;
+                        final winningBids = auctions
+                            .where(
+                              (a) =>
+                                  a.highestBidUser == userData.id &&
+                                  a.endTime.isAfter(DateTime.now()),
+                            )
+                            .length;
+                        final totalAuctions = auctions
+                            .where((a) => a.createdBy == userData.id)
+                            .length;
+
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Statistics', style: AppTheme.titleLarge),
+                            SizedBox(height: AppTheme.space16),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _StatItem(
+                                    icon: Icons.gavel_rounded,
+                                    label: 'Active',
+                                    value: '$activeAuctions',
+                                    color: AppTheme.primary,
+                                  ),
+                                ),
+                                SizedBox(width: AppTheme.space12),
+                                Expanded(
+                                  child: _StatItem(
+                                    icon: Icons.emoji_events_rounded,
+                                    label: 'Winning',
+                                    value: '$winningBids',
+                                    color: AppTheme.success,
+                                  ),
+                                ),
+                                SizedBox(width: AppTheme.space12),
+                                Expanded(
+                                  child: _StatItem(
+                                    icon: Icons.inventory_2_outlined,
+                                    label: 'Total',
+                                    value: '$totalAuctions',
+                                    color: AppTheme.info,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        );
+                      },
+                      loading: () => Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(AppTheme.space24),
+                          child: CircularProgressIndicator(
+                            color: AppTheme.primary,
+                          ),
+                        ),
+                      ),
+                      error: (e, s) => Padding(
+                        padding: EdgeInsets.all(AppTheme.space16),
+                        child: Container(
+                          padding: EdgeInsets.all(AppTheme.space16),
+                          decoration: BoxDecoration(
+                            color: AppTheme.error.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(
+                              AppTheme.radiusMedium,
+                            ),
+                            border: Border.all(
+                              color: AppTheme.error.withValues(alpha: 0.3),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(Icons.error_outline, color: AppTheme.error),
+                              SizedBox(width: AppTheme.space12),
+                              Expanded(
+                                child: Text(
+                                  'Error loading statistics',
+                                  style: AppTheme.bodySmall.copyWith(
+                                    color: AppTheme.error,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
+                // Quick Actions
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.all(AppTheme.space16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Quick Actions', style: AppTheme.titleLarge),
+                        SizedBox(height: AppTheme.space16),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _QuickActionCard(
+                                icon: Icons.history_rounded,
+                                label: 'My Bids',
+                                color: AppTheme.info,
+                                onTap: () {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: const Text('Coming soon!'),
+                                      backgroundColor: AppTheme.info,
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                            SizedBox(width: AppTheme.space12),
+                            Expanded(
+                              child: _QuickActionCard(
+                                icon: Icons.favorite_outline_rounded,
+                                label: 'Watchlist',
+                                color: AppTheme.warning,
+                                onTap: () {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: const Text('Coming soon!'),
+                                      backgroundColor: AppTheme.warning,
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                // Bottom Spacing
+                SliverToBoxAdapter(child: SizedBox(height: AppTheme.space48)),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _StatItem extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  final Color color;
+
+  const _StatItem({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.all(AppTheme.space16),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, color: color, size: 32),
+          SizedBox(height: AppTheme.space8),
+          Text(
+            value,
+            style: AppTheme.headlineMedium.copyWith(
+              color: color,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          SizedBox(height: AppTheme.space4),
+          Text(
+            label,
+            style: AppTheme.labelSmall.copyWith(color: AppTheme.textMuted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuickActionCard extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _QuickActionCard({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+      child: Container(
+        padding: EdgeInsets.all(AppTheme.space16),
+        decoration: BoxDecoration(
+          color: AppTheme.surface,
+          borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+          border: Border.all(color: AppTheme.border),
+        ),
+        child: Column(
+          children: [
+            Container(
+              padding: EdgeInsets.all(AppTheme.space12),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.1),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, color: color, size: 28),
+            ),
+            SizedBox(height: AppTheme.space12),
+            Text(
+              label,
+              style: AppTheme.titleSmall,
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

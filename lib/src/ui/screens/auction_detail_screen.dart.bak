@@ -1,0 +1,697 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:carousel_slider/carousel_slider.dart';
+import '../../viewmodels/bid_viewmodel.dart';
+import '../../viewmodels/auth_viewmodel.dart';
+import '../../viewmodels/auction_viewmodel.dart';
+import '../../models/auction_model.dart';
+import '../widgets/timer_widget.dart';
+import '../widgets/bid_tile.dart';
+import '../widgets/custom_app_bar.dart';
+import '../widgets/app_button.dart';
+import '../widgets/app_network_image.dart';
+import '../theme/app_theme.dart';
+
+class AuctionDetailScreen extends ConsumerStatefulWidget {
+  final String auctionId;
+
+  const AuctionDetailScreen({super.key, required this.auctionId});
+
+  @override
+  ConsumerState<AuctionDetailScreen> createState() =>
+      _AuctionDetailScreenState();
+}
+
+class _AuctionDetailScreenState extends ConsumerState<AuctionDetailScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctl;
+  late final Animation<double> _metaOpacity;
+  int _currentImageIndex = 0;
+  final CarouselSliderController _carouselController =
+      CarouselSliderController();
+
+  @override
+  void initState() {
+    super.initState();
+    _ctl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 300),
+    );
+    _metaOpacity = CurvedAnimation(parent: _ctl, curve: Curves.easeInOut);
+
+    // start animation after build
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _ctl.forward();
+    });
+  }
+
+  @override
+  void dispose() {
+    _ctl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final auctionsAsync = ref.watch(auctionsStreamProvider);
+    final bids = ref.watch(bidViewModelProvider).watchBids(widget.auctionId);
+
+    return Scaffold(
+      appBar: const CustomAppBar(title: 'Auction Detail'),
+      body: auctionsAsync.when(
+        data: (auctions) {
+          final auction = auctions.firstWhere(
+            (a) => a.id == widget.auctionId,
+            orElse: () => auctions.isNotEmpty
+                ? auctions.first
+                : AuctionModel(
+                    id: '',
+                    title: 'Not Found',
+                    description: '',
+                    startingPrice: 0,
+                    highestBid: 0,
+                    category: 'Other',
+                    imageUrls: [],
+                    endTime: DateTime.now(),
+                    createdAt: DateTime.now(),
+                    createdBy: '',
+                    status: AuctionStatus.ended,
+                  ),
+          );
+
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              // Image Carousel with indicators
+              if (auction.imageUrls.isNotEmpty)
+                Column(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: CarouselSlider(
+                        carouselController: _carouselController,
+                        options: CarouselOptions(
+                          height: 280,
+                          viewportFraction: 1.0,
+                          enlargeCenterPage: false,
+                          enableInfiniteScroll: auction.imageUrls.length > 1,
+                          onPageChanged: (index, reason) {
+                            setState(() => _currentImageIndex = index);
+                          },
+                        ),
+                        items: auction.imageUrls.map((url) {
+                          return Builder(
+                            builder: (BuildContext context) {
+                              return AppNetworkImage(
+                                url: url,
+                                fit: BoxFit.cover,
+                                width: double.infinity,
+                              );
+                            },
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                    if (auction.imageUrls.length > 1) ...[
+                      const SizedBox(height: 12),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: auction.imageUrls.asMap().entries.map((
+                          entry,
+                        ) {
+                          return GestureDetector(
+                            onTap: () =>
+                                _carouselController.animateToPage(entry.key),
+                            child: Container(
+                              width: _currentImageIndex == entry.key ? 24 : 8,
+                              height: 8,
+                              margin: const EdgeInsets.symmetric(horizontal: 4),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(4),
+                                color: _currentImageIndex == entry.key
+                                    ? Theme.of(context).colorScheme.primary
+                                    : Theme.of(context).colorScheme.primary
+                                          .withValues(alpha: 0.3),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ],
+                  ],
+                )
+              else
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    height: 280,
+                    color: Colors.grey[200],
+                    child: const Center(
+                      child: Icon(Icons.image_not_supported, size: 64),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 16),
+
+              // Price Card
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppTheme.primary.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: AppTheme.primary.withValues(alpha: 0.3),
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Current Bid',
+                          style: AppTheme.bodyMedium.copyWith(
+                            color: AppTheme.textMuted,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '\$${auction.highestBid.toStringAsFixed(2)}',
+                          style: AppTheme.headlineMedium.copyWith(
+                            color: AppTheme.primary,
+                            fontSize: 24,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          'Starting Price',
+                          style: AppTheme.bodyMedium.copyWith(
+                            color: AppTheme.textMuted,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '\$${auction.startingPrice.toStringAsFixed(2)}',
+                          style: AppTheme.bodyMedium.copyWith(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              FadeTransition(
+                opacity: _metaOpacity,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(auction.title, style: AppTheme.headlineMedium),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.timer_outlined,
+                          size: 18,
+                          color: AppTheme.textMuted,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Ends in ',
+                          style: AppTheme.bodyMedium.copyWith(
+                            color: AppTheme.textMuted,
+                            fontSize: 14,
+                          ),
+                        ),
+                        CountdownTimer(endsAt: auction.endTime),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Description
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade50,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.description_outlined,
+                                size: 18,
+                                color: AppTheme.primary,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Item Details',
+                                style: AppTheme.titleLarge.copyWith(
+                                  fontSize: 16,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            auction.description,
+                            style: AppTheme.bodyMedium.copyWith(height: 1.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Seller Info
+                    Row(
+                      children: [
+                        CircleAvatar(
+                          backgroundColor: AppTheme.primary.withValues(
+                            alpha: 0.2,
+                          ),
+                          child: Icon(Icons.person, color: AppTheme.primary),
+                        ),
+                        const SizedBox(width: 12),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Seller',
+                              style: AppTheme.bodyMedium.copyWith(
+                                color: AppTheme.textMuted,
+                                fontSize: 12,
+                              ),
+                            ),
+                            Text(
+                              auction.createdBy,
+                              style: AppTheme.bodyMedium.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+
+                    Row(
+                      children: [
+                        Icon(Icons.history, size: 18, color: AppTheme.primary),
+                        const SizedBox(width: 8),
+                        Text('Bid History', style: AppTheme.titleLarge),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                ),
+              ),
+              StreamBuilder(
+                stream: bids,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  final list = snapshot.data as List? ?? [];
+                  if (list.isEmpty) {
+                    return Container(
+                      padding: const EdgeInsets.all(24),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade50,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.gavel,
+                            size: 48,
+                            color: AppTheme.textMuted,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'No bids yet',
+                            style: AppTheme.bodyMedium.copyWith(
+                              color: AppTheme.textMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Be the first to place a bid!',
+                            style: AppTheme.bodyMedium.copyWith(
+                              color: AppTheme.textMuted,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+                  return Column(
+                    children: list
+                        .map(
+                          (b) => BidTile(
+                            username: b.userId,
+                            amount: b.amount,
+                            timeAgo: 'just now',
+                          ),
+                        )
+                        .toList(),
+                  );
+                },
+              ),
+              const SizedBox(height: 28),
+              AppButton(
+                label: 'Place a bid',
+                onPressed: () => _showPlaceBidSheet(context, ref),
+              ),
+              const SizedBox(height: 16),
+            ],
+          );
+        },
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, s) => Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.error_outline, size: 64, color: AppTheme.textMuted),
+              const SizedBox(height: 16),
+              Text('Error loading auction', style: AppTheme.titleLarge),
+              const SizedBox(height: 8),
+              Text(
+                e.toString(),
+                style: AppTheme.bodyMedium.copyWith(color: AppTheme.textMuted),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showPlaceBidSheet(BuildContext context, WidgetRef ref) {
+    final auctionsAsync = ref.read(auctionsStreamProvider);
+
+    // Find the current auction to get current highest bid
+    AuctionModel? currentAuction;
+    auctionsAsync.whenData((auctions) {
+      currentAuction = auctions.firstWhere(
+        (a) => a.id == widget.auctionId,
+        orElse: () => auctions.first,
+      );
+    });
+
+    final currentBid =
+        currentAuction?.highestBid ?? currentAuction?.startingPrice ?? 0.0;
+    final minBid = currentBid + 5.0; // Minimum increment of $5
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (c) {
+        return Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 20,
+            bottom: MediaQuery.of(c).viewInsets.bottom + 20,
+          ),
+          child: _PlaceBidForm(
+            currentBid: currentBid,
+            minBid: minBid,
+            auctionId: widget.auctionId,
+            auctionTitle: currentAuction?.title ?? 'Auction',
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _PlaceBidForm extends ConsumerStatefulWidget {
+  final double currentBid;
+  final double minBid;
+  final String auctionId;
+  final String auctionTitle;
+
+  const _PlaceBidForm({
+    required this.currentBid,
+    required this.minBid,
+    required this.auctionId,
+    required this.auctionTitle,
+  });
+
+  @override
+  ConsumerState<_PlaceBidForm> createState() => _PlaceBidFormState();
+}
+
+class _PlaceBidFormState extends ConsumerState<_PlaceBidForm> {
+  final controller = TextEditingController();
+  bool loading = false;
+  String errorMessage = '';
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Place Your Bid',
+              style: AppTheme.headlineMedium.copyWith(fontSize: 22),
+            ),
+            IconButton(
+              icon: const Icon(Icons.close),
+              onPressed: () => Navigator.pop(context),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+
+        // Current bid info
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppTheme.primary.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppTheme.primary.withValues(alpha: 0.3)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Current Highest Bid',
+                style: AppTheme.bodyMedium.copyWith(
+                  color: AppTheme.textMuted,
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '\$${widget.currentBid.toStringAsFixed(2)}',
+                style: AppTheme.headlineMedium.copyWith(
+                  color: AppTheme.primary,
+                  fontSize: 28,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Minimum bid: \$${widget.minBid.toStringAsFixed(2)}',
+                style: AppTheme.bodyMedium.copyWith(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+
+        // Bid amount input
+        TextField(
+          controller: controller,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          autofocus: true,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+          decoration: InputDecoration(
+            labelText: 'Your Bid Amount',
+            prefixText: '\$ ',
+            prefixStyle: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+              color: Colors.black87,
+            ),
+            hintText: widget.minBid.toStringAsFixed(2),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: AppTheme.primary),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: AppTheme.primary, width: 2),
+            ),
+            errorText: errorMessage.isEmpty ? null : errorMessage,
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Quick bid buttons
+        Text(
+          'Quick Bid',
+          style: AppTheme.bodyMedium.copyWith(
+            fontWeight: FontWeight.w600,
+            fontSize: 13,
+            color: AppTheme.textMuted,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () {
+                  controller.text = widget.minBid.toStringAsFixed(2);
+                  setState(() => errorMessage = '');
+                },
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                child: Text('\$${widget.minBid.toStringAsFixed(0)}'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () {
+                  controller.text = (widget.minBid + 10).toStringAsFixed(2);
+                  setState(() => errorMessage = '');
+                },
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                child: Text('\$${(widget.minBid + 10).toStringAsFixed(0)}'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () {
+                  controller.text = (widget.minBid + 25).toStringAsFixed(2);
+                  setState(() => errorMessage = '');
+                },
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                child: Text('\$${(widget.minBid + 25).toStringAsFixed(0)}'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 24),
+
+        // Submit button
+        AppButton(
+          label: loading ? 'Placing Bid...' : 'Confirm Bid',
+          onPressed: () async {
+            if (loading) return;
+            final amount = double.tryParse(controller.text) ?? 0.0;
+
+            // Validation
+            if (amount <= 0) {
+              setState(() => errorMessage = 'Please enter a valid amount');
+              return;
+            }
+            if (amount < widget.minBid) {
+              setState(
+                () => errorMessage =
+                    'Bid must be at least \$${widget.minBid.toStringAsFixed(2)}',
+              );
+              return;
+            }
+
+            setState(() {
+              loading = true;
+              errorMessage = '';
+            });
+
+            final navigator = Navigator.of(context);
+            final messenger = ScaffoldMessenger.of(context);
+
+            try {
+              final user = ref.read(authServiceProvider).currentUser;
+              final userId = user?.uid ?? 'Demo User';
+
+              await ref
+                  .read(bidViewModelProvider)
+                  .placeBid(widget.auctionId, widget.auctionTitle, {
+                    'auctionId': widget.auctionId,
+                    'userId': userId,
+                    'amount': amount,
+                    'createdAt': DateTime.now(),
+                  });
+
+              if (navigator.mounted) navigator.pop();
+              messenger.showSnackBar(
+                SnackBar(
+                  content: Row(
+                    children: [
+                      const Icon(Icons.check_circle, color: Colors.white),
+                      const SizedBox(width: 12),
+                      Text(
+                        'Bid of \$${amount.toStringAsFixed(2)} placed successfully!',
+                      ),
+                    ],
+                  ),
+                  backgroundColor: Colors.green,
+                  behavior: SnackBarBehavior.floating,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              );
+            } catch (e) {
+              setState(() {
+                loading = false;
+                errorMessage = e.toString().replaceAll('Exception: ', '');
+              });
+            }
+          },
+        ),
+        const SizedBox(height: 8),
+      ],
+    );
+  }
+}
